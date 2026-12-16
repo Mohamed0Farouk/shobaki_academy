@@ -959,6 +959,7 @@ class _TopicContentPageState extends State<TopicContentPage> {
                 title: homework['title']?.toString() ?? 'الواجب',
                 url: homeworkUrl,
                 isExam: false,
+                initialResult: solvedResult,
               );
             } else if (_isHtmlAssessmentResult(solvedResult)) {
               homeworkPage = HtmlAssessmentAnswersPage(
@@ -973,6 +974,7 @@ class _TopicContentPageState extends State<TopicContentPage> {
                 title: homework['title']?.toString() ?? 'الواجب',
                 url: homeworkUrl,
                 isExam: false,
+                initialResult: solvedResult,
               );
             } else {
               homeworkPage = HomeworkPage(
@@ -1026,6 +1028,7 @@ class _TopicContentPageState extends State<TopicContentPage> {
                 title: exam['title']?.toString() ?? 'الامتحان',
                 url: examUrl,
                 isExam: true,
+                initialResult: solvedResult,
               );
             } else if (_isHtmlAssessmentResult(solvedResult)) {
               examPage = HtmlAssessmentAnswersPage(
@@ -1040,6 +1043,7 @@ class _TopicContentPageState extends State<TopicContentPage> {
                 title: exam['title']?.toString() ?? 'الامتحان',
                 url: examUrl,
                 isExam: true,
+                initialResult: solvedResult,
               );
             } else {
               examPage = ExamPage(id: examId.toString(), topicId: topicId);

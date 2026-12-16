@@ -113,4 +113,32 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('decodes stored HTML answers from Map or JSON string', () {
+    final storedMap = HtmlAssessmentSubmission.fromBridgeMessage(
+      envelope(grade: 4, maxGrade: 5),
+    ).toStoredAnswers(durationSeconds: 125);
+
+    expect(HtmlAssessmentSubmission.isHtmlAssessmentAnswers(storedMap), isTrue);
+    expect(
+      HtmlAssessmentSubmission.decodeStoredAnswers(storedMap),
+      containsPair('_format', htmlAssessmentFormat),
+    );
+    expect(HtmlAssessmentSubmission.storedDurationSeconds(storedMap), 125);
+
+    final encoded = jsonEncode(storedMap);
+    expect(HtmlAssessmentSubmission.isHtmlAssessmentAnswers(encoded), isTrue);
+    expect(HtmlAssessmentSubmission.storedDurationSeconds(encoded), 125);
+
+    final legacyAnswers = {'q-legacy-1': 'A'};
+    expect(
+      HtmlAssessmentSubmission.isHtmlAssessmentAnswers(legacyAnswers),
+      isFalse,
+    );
+    expect(
+      HtmlAssessmentSubmission.decodeStoredAnswers(legacyAnswers),
+      isNull,
+    );
+    expect(HtmlAssessmentSubmission.storedDurationSeconds(legacyAnswers), 0);
+  });
 }

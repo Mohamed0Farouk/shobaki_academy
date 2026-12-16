@@ -102,6 +102,28 @@ class HtmlAssessmentSubmission {
     if (questionResults != null) 'question_results': questionResults,
     'duration_seconds': durationSeconds,
   };
+
+  /// Decodes stored `answers` JSON/map if it uses the HTML assessment envelope.
+  static Map<String, dynamic>? decodeStoredAnswers(dynamic raw) {
+    final decoded = _decodeJson(raw);
+    if (decoded is Map && decoded['_format'] == htmlAssessmentFormat) {
+      return Map<String, dynamic>.from(decoded);
+    }
+    return null;
+  }
+
+  /// Returns whether [raw] is a stored HTML assessment submission envelope.
+  static bool isHtmlAssessmentAnswers(dynamic raw) =>
+      decodeStoredAnswers(raw) != null;
+
+  /// Extracts non-negative elapsed duration in seconds from stored [raw] answers.
+  static int storedDurationSeconds(dynamic raw) {
+    final duration = decodeStoredAnswers(raw)?['duration_seconds'];
+    if (duration is num && duration.isFinite && duration >= 0) {
+      return duration.toInt();
+    }
+    return 0;
+  }
 }
 
 dynamic _decodeJson(dynamic value) {

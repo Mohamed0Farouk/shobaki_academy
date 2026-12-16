@@ -346,6 +346,7 @@ class _LectureContentPageState extends State<LectureContentPage> {
           title: homeworkData['title']?.toString() ?? 'الواجب',
           url: homeworkUrl,
           isExam: false,
+          initialResult: homeworkResult,
         );
       } else if (_isHtmlAssessmentResult(homeworkResult)) {
         homeworkPage = HtmlAssessmentAnswersPage(
@@ -360,6 +361,7 @@ class _LectureContentPageState extends State<LectureContentPage> {
           title: homeworkData['title']?.toString() ?? 'الواجب',
           url: homeworkUrl,
           isExam: false,
+          initialResult: homeworkResult,
         );
       }
 
@@ -450,6 +452,7 @@ class _LectureContentPageState extends State<LectureContentPage> {
           title: examData['title']?.toString() ?? 'الامتحان',
           url: examUrl,
           isExam: true,
+          initialResult: examResult,
         );
       } else if (_isHtmlAssessmentResult(examResult)) {
         examPage = HtmlAssessmentAnswersPage(
@@ -462,6 +465,7 @@ class _LectureContentPageState extends State<LectureContentPage> {
           title: examData['title']?.toString() ?? 'الامتحان',
           url: examUrl,
           isExam: true,
+          initialResult: examResult,
         );
       }
 
