@@ -121,25 +121,49 @@ answer keys, explanations, or other exam content from the reference.
     question (or active written input group) MUST include a touch-friendly,
     `dir="ltr"` **Math Symbol Toolbar** directly adjacent to the answer inputs
     so students can easily enter math symbols on mobile and desktop.
-    - Include one-tap buttons for core symbols: `/`, `÷`, `^`, `²`, `³`, `√`,
-      `√()`, `∛`, `±`, `×`, `−`, `=`, `≠`, `≤`, `≥`, `π`, `∞`, `°`, `( )`, `,`
-      (plus topic-relevant symbols such as `θ`, `∠`, `∈`, `∪`, `∩`, `∅`, `| |`
-      when needed).
+    - Render every toolbar button face using **KaTeX** (matching the exact
+      KaTeX typography used in question prompts — NEVER raw ASCII or plain
+      system-font Unicode symbols like `/`, `^`, `√()`, `∛`, `<=`, or `!=`):
+      - Core KaTeX-rendered buttons: fraction `\frac{\square}{\square}`,
+        division `\div`, powers `x^{2}`, `x^{3}`, `x^{\square}`, roots
+        `\sqrt{\square}`, `\sqrt[3]{\square}` (and `\sqrt[n]{\square}` when
+        needed), operators/relations `\pm`, `\times`, `-` (math minus), `=`,
+        `\neq`, `\le`, `\ge`, `\approx`, constants/grouping `\pi`, `\infty`,
+        `^{\circ}`, `(\square)`, `|\square|`, `,` (plus topic-relevant KaTeX
+        symbols such as `\theta`, `\angle`, `\in`, `\cup`, `\cap`, `\emptyset`
+        when needed).
+      - Provide clean HTML/CSS math fallbacks (stacked fraction, `<sup>`,
+        radical + vinculum) on button faces when KaTeX CDN is offline, and
+        include descriptive `aria-label` and `title` attributes on each button.
     - Use `type="button"` and `onmousedown="event.preventDefault()"` (or
       equivalent pointer handling) so tapping a symbol button does not blur
       the active input.
-    - Insert the symbol at the active (or last-focused) input's
-      `selectionStart`/`selectionEnd` cursor position (placing the caret inside
-      `()` for templates such as `√()` or `( )`), dispatch an `input` event
-      / state update immediately, provide touch-friendly targets (≥ 36–44px),
-      and hide or disable the toolbar in read-only review mode.
+    - Insert clean expression tokens/templates at the active (or last-focused)
+      input's `selectionStart`/`selectionEnd` cursor position (placing the
+      caret inside `()` or the first slot for templates such as `()/()`, `^()`,
+      `sqrt()`, `cbrt()`, and `()`), dispatch an `input` event / state update
+      immediately, enforce touch-friendly targets (≥ 36–44px), and hide or
+      disable the toolbar in read-only review mode.
+  - **Live KaTeX Preview for Written Inputs**: Pair every written math input
+    with a live `dir="ltr"` **KaTeX preview** (inline or directly below the
+    input) that translates the student's typed text — fractions (`a/b` or
+    `(a)/(b)`), exponents (`^`), roots (`sqrt(...)`/`cbrt(...)`), `pi`, `inf`,
+    `<=`, `>=`, `!=`, `+-`, `deg`, and Arabic-Indic digits (`٠-٩`) — into real
+    KaTeX notation in real time. Use `throwOnError: false` and a safe parser
+    fallback so half-typed or unbalanced expressions never crash or flash red
+    KaTeX error strings. Keep the underlying `savedSubmission.answers` payload
+    as a clean, deterministic plain string, while rendering both the student's
+    confirmed/saved answer and expected answer key with KaTeX (with CSS
+    fallback offline) in confirmed and review states.
   - **Grader Normalization & Partial Credit**: Accept equivalent numeric forms
     such as fractions and decimals when mathematically appropriate, and
-    normalize all toolbar-inserted symbols and Arabic-Indic digits (`÷` ↔ `/`,
-    `−` ↔ `-`, `×`/`·` ↔ `*`, `²` ↔ `^2`, `³` ↔ `^3`, `√(x)`/`√x` ↔ `sqrt(x)`,
-    `π` ↔ `pi`, `٠-٩` ↔ `0-9`, and `±` where applicable). Award partial credit
-    by explicitly defined subpart weights. Do not auto-grade prose or symbolic
-    algebra using a guessed numeric tolerance.
+    normalize all KaTeX-toolbar templates and ASCII/Unicode equivalents
+    (`()/()`, `a/b` ↔ `÷`, `−` ↔ `-`, `×`/`·` ↔ `*`, `²` ↔ `^2`, `³` ↔ `^3`,
+    `^()`, `sqrt(...)`/`√(...)`/`√x`, `cbrt(...)`/`∛(...)`/`∛x`, `pi` ↔ `π`,
+    `inf` ↔ `∞`, `<=` ↔ `≤`, `>=` ↔ `≥`, `!=` ↔ `≠`, `+-` ↔ `±`, `deg` ↔ `°`,
+    `٠-٩` ↔ `0-9`). Award partial credit by explicitly defined subpart
+    weights. Do not auto-grade prose or symbolic algebra using a guessed
+    numeric tolerance.
 - Recreate supplied tables, diagrams, and graphs only as needed by the source.
   Use responsive SVG/canvas visuals for graphs; add the reference-style
   play/reset/scrub controls only for graphs that genuinely benefit from
@@ -194,7 +218,9 @@ tables, written field labels, and explanations—especially **division**,
   - Isolate all math spans/blocks left-to-right (`dir="ltr"`,
     `unicode-bidi: isolate`).
   - Re-run or ensure KaTeX/math rendering covers all prompts, MCQ options,
-    tables, written field labels, and dynamically revealed explanations
+    tables, written field labels, **written-question Math Symbol Toolbar
+    buttons**, **live student-input KaTeX previews**, **restored/expected
+    written answers in review mode**, and dynamically revealed explanations
     (including after language toggles and saved-result review restoration), and
     guarantee clean HTML/CSS fallbacks so raw `$...$` delimiters or LaTeX
     commands are never visible to students.
@@ -268,7 +294,9 @@ same HTML file in review mode. It sets
 
 Implement a restore function that:
 
-1. Re-populates every answer control from `savedSubmission.answers`.
+1. Re-populates every answer control from `savedSubmission.answers` and
+   renders restored written answers and expected answers cleanly with KaTeX
+   (not raw ASCII text).
 2. Shows the saved `grade`, `max_grade`, and `percentage` in the assessment.
 3. Shows correct/incorrect/partial-credit states and bilingual step-by-step
    explanations in the reference style.
@@ -325,13 +353,19 @@ In review mode, never call `submit` again.
     updates the navigator/progress bar, and moves to the next field or blurs on
     the last field.
   - Every written question exposes the touch-friendly `dir="ltr"` math symbol
-    toolbar, inserts symbols at the cursor without losing input focus, and
-    grades toolbar-inserted symbols (`÷`, `−`, `×`, `²`, `³`, `√`, `π`,
+    toolbar with **KaTeX-rendered math symbols** (no ugly raw ASCII or plain
+    Unicode labels) plus offline CSS fallbacks and accessible labels, inserts
+    tokens/templates at the cursor without losing input focus, updates a live
+    KaTeX preview without crashing or flashing red KaTeX errors on incomplete
+    input, and grades all KaTeX-toolbar templates and symbol forms (`()/()`,
+    `÷`, `−`, `×`, `^2`/`²`, `^3`/`³`, `sqrt(...)`/`√`, `cbrt(...)`/`∛`,
+    `pi`/`π`, `inf`/`∞`, `<=`/`≤`, `>=`/`≥`, `!=`/`≠`, `+-`/`±`, `deg`/`°`,
     Arabic-Indic digits) equivalently.
 - Verify math rendering quality:
-  - Fractions/division, powers/exponents, and roots/radicals render cleanly with
-    no raw `$...$`, `\frac`, `^`, or `sqrt(...)` leaks, and with working CSS
-    fallbacks when offline.
+  - Fractions/division, powers/exponents, and roots/radicals in prompts,
+    options, toolbar buttons, live written-answer previews, review-mode answers,
+    and explanations render cleanly with no raw `$...$`, `\frac`, `^`, or
+    `sqrt(...)` leaks, and with working CSS fallbacks when offline.
 - Verify UI restrictions:
   - No Print, Download, Export, or PDF buttons exist (`window.print` is absent);
     only the Submit button completes the assessment.
