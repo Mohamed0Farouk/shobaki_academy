@@ -28,6 +28,7 @@ import 'package:zikzak_inappwebview/zikzak_inappwebview.dart'
         NavigationAction,
         NavigationActionPolicy,
         URLRequest,
+        UserPreferredContentMode,
         UserScript,
         UserScriptInjectionTime,
         WebUri;
@@ -93,6 +94,69 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
 })();
 ''';
 
+  static const String _iosMobileLayoutScript = '''
+(function () {
+  var head = document.head || document.getElementsByTagName('head')[0];
+  if (!head) return;
+  var meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.name = 'viewport';
+    head.appendChild(meta);
+  }
+  meta.setAttribute(
+    'content',
+    'width=device-width, initial-scale=1.0, viewport-fit=cover, shrink-to-fit=no'
+  );
+  if (document.getElementById('shobaki-ios-mobile-fit')) return;
+  var style = document.createElement('style');
+  style.id = 'shobaki-ios-mobile-fit';
+  style.textContent =
+    'html, body {' +
+    '  width: 100% !important;' +
+    '  max-width: 100vw !important;' +
+    '  overflow-x: hidden !important;' +
+    '  -webkit-text-size-adjust: 100%;' +
+    '}' +
+    '.workspace, .hero-grid, .mcq-grid, .svg-grid-3 {' +
+    '  max-width: 100% !important;' +
+    '}' +
+    '.workspace > *, .hero-inner > *, .hero-grid > *, .q-card, .mcq-grid > *, .svg-grid-3 > * {' +
+    '  min-width: 0 !important;' +
+    '  max-width: 100% !important;' +
+    '}' +
+    '.katex-display {' +
+    '  max-width: 100% !important;' +
+    '  overflow-x: auto !important;' +
+    '  overflow-y: hidden !important;' +
+    '  -webkit-overflow-scrolling: touch;' +
+    '  padding: 2px 0;' +
+    '}' +
+    '.q-card .katex {' +
+    '  white-space: normal !important;' +
+    '  max-width: 100% !important;' +
+    '}' +
+    '.katex-display .katex {' +
+    '  white-space: nowrap !important;' +
+    '}' +
+    '.q-card p, .q-card .ar-text, .q-card .en-text, .q-card .prompt-ar, .q-card .prompt-en, .explanation-body, .exp-body {' +
+    '  overflow-wrap: anywhere;' +
+    '  word-wrap: break-word;' +
+    '  max-width: 100%;' +
+    '}' +
+    '.data-table-wrap, .source-table-wrap {' +
+    '  max-width: 100% !important;' +
+    '  overflow-x: auto !important;' +
+    '  -webkit-overflow-scrolling: touch;' +
+    '}' +
+    'svg, img {' +
+    '  max-width: 100% !important;' +
+    '  height: auto;' +
+    '}';
+  head.appendChild(style);
+})();
+''';
+
   String? get _savedSubmissionScript {
     final submission = widget.savedSubmission;
     if (submission == null) return null;
@@ -111,14 +175,18 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
   }
 
   late final Uri _assessmentUri;
-  WebViewController? _mobileController;
+  WebViewController? _androidController;
   WebviewController? _windowsController;
+  InAppWebViewSettings? _appleSettings;
+  UnmodifiableListView<UserScript>? _appleScripts;
   StreamSubscription<dynamic>? _windowsMessageSubscription;
   StreamSubscription<dynamic>? _windowsLoadingSubscription;
   StreamSubscription<dynamic>? _windowsErrorSubscription;
   bool _isLoading = true;
   bool _hasLoaded = false;
   String? _initializationError;
+
+  bool get _usesAppleInAppWebView => Platform.isMacOS || Platform.isIOS;
 
   @override
   void initState() {
@@ -133,18 +201,43 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
 
     if (Platform.isWindows) {
       unawaited(_initializeWindows());
-    } else if (Platform.isAndroid || Platform.isIOS) {
-      unawaited(_initializeMobile());
-    } else if (!Platform.isMacOS) {
+    } else if (Platform.isAndroid) {
+      unawaited(_initializeAndroid());
+    } else if (_usesAppleInAppWebView) {
+      _appleSettings = InAppWebViewSettings(
+        javaScriptEnabled: true,
+        useShouldOverrideUrlLoading: true,
+        supportZoom: true,
+        preferredContentMode: Platform.isIOS
+            ? UserPreferredContentMode.MOBILE
+            : UserPreferredContentMode.RECOMMENDED,
+        minimumZoomScale: 1.0,
+        maximumZoomScale: 3.0,
+        pageZoom: 1.0,
+        bouncesHorizontally: Platform.isIOS ? false : null,
+        allowsInlineMediaPlayback: true,
+      );
+      _appleScripts = UnmodifiableListView<UserScript>([
+        UserScript(
+          source: _bridgeScript,
+          injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+        ),
+        if (Platform.isIOS)
+          UserScript(
+            source: _iosMobileLayoutScript,
+            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_END,
+          ),
+      ]);
+    } else {
       _initializationError = 'عرض الاختبارات غير مدعوم على هذا الجهاز';
       _isLoading = false;
     }
   }
 
-  Future<void> _initializeMobile() async {
+  Future<void> _initializeAndroid() async {
     try {
       final controller = WebViewController();
-      _mobileController = controller;
+      _androidController = controller;
       await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
       await controller.addJavaScriptChannel(
         _bridgeChannel,
@@ -154,7 +247,7 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
         NavigationDelegate(
           onPageStarted: (_) {
             if (mounted) setState(() => _isLoading = true);
-            unawaited(_injectMobileBridge(controller));
+            unawaited(_injectAndroidBridge(controller));
           },
           onPageFinished: (_) {
             if (mounted) {
@@ -163,7 +256,7 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
                 _hasLoaded = true;
               });
             }
-            unawaited(_restoreMobilePage(controller));
+            unawaited(_restoreAndroidPage(controller));
           },
           onNavigationRequest: (request) {
             if (!request.isMainFrame || _isAllowedNavigation(request.url)) {
@@ -187,7 +280,7 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
     }
   }
 
-  Future<void> _injectMobileBridge(WebViewController controller) async {
+  Future<void> _injectAndroidBridge(WebViewController controller) async {
     try {
       await controller.runJavaScript(_bridgeScript);
     } catch (error) {
@@ -195,8 +288,8 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
     }
   }
 
-  Future<void> _restoreMobilePage(WebViewController controller) async {
-    await _injectMobileBridge(controller);
+  Future<void> _restoreAndroidPage(WebViewController controller) async {
+    await _injectAndroidBridge(controller);
     final script = _savedSubmissionScript;
     if (script == null) return;
     try {
@@ -253,16 +346,16 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
     }
   }
 
-  void _onMacWebViewCreated(InAppWebViewController controller) {
+  void _onAppleWebViewCreated(InAppWebViewController controller) {
     controller.addJavaScriptHandler(
       handlerName: _bridgeChannel,
       callback: (arguments) =>
           widget.onMessage(arguments.isNotEmpty ? arguments.first : null),
     );
-    unawaited(_loadMacUrl(controller));
+    unawaited(_loadAppleUrl(controller));
   }
 
-  Future<void> _loadMacUrl(InAppWebViewController controller) async {
+  Future<void> _loadAppleUrl(InAppWebViewController controller) async {
     try {
       await controller.loadUrl(urlRequest: URLRequest(url: WebUri(widget.url)));
     } catch (error, stackTrace) {
@@ -282,7 +375,14 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
     }
   }
 
-  Future<void> _restoreMacPage(InAppWebViewController controller) async {
+  Future<void> _restoreApplePage(InAppWebViewController controller) async {
+    if (Platform.isIOS) {
+      try {
+        await controller.evaluateJavascript(source: _iosMobileLayoutScript);
+      } catch (error) {
+        projectLogger.w('Assessment iOS layout adjustment failed: $error');
+      }
+    }
     final script = _savedSubmissionScript;
     if (script == null) return;
     try {
@@ -293,7 +393,7 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
     }
   }
 
-  NavigationActionPolicy _onMacNavigation(NavigationAction action) {
+  NavigationActionPolicy _onAppleNavigation(NavigationAction action) {
     if (action.isForMainFrame != true) return NavigationActionPolicy.ALLOW;
     final url = action.request.url?.toString() ?? '';
     if (_isAllowedNavigation(url)) return NavigationActionPolicy.ALLOW;
@@ -357,20 +457,13 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
     }
 
     Widget webView;
-    if (Platform.isMacOS) {
+    if (_usesAppleInAppWebView &&
+        _appleSettings != null &&
+        _appleScripts != null) {
       webView = InAppWebView(
-        initialSettings: InAppWebViewSettings(
-          javaScriptEnabled: true,
-          useShouldOverrideUrlLoading: true,
-          supportZoom: true,
-        ),
-        initialUserScripts: UnmodifiableListView<UserScript>([
-          UserScript(
-            source: _bridgeScript,
-            injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-          ),
-        ]),
-        onWebViewCreated: _onMacWebViewCreated,
+        initialSettings: _appleSettings,
+        initialUserScripts: _appleScripts,
+        onWebViewCreated: _onAppleWebViewCreated,
         onLoadStart: (_, __) {
           if (mounted) setState(() => _isLoading = true);
         },
@@ -381,13 +474,14 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
               _hasLoaded = true;
             });
           }
-          await _restoreMacPage(controller);
+          await _restoreApplePage(controller);
         },
         onReceivedError: (_, request, error) {
           if (request.isForMainFrame == false) return;
           _reportError('تعذر تحميل الاختبار (${error.description})');
         },
-        shouldOverrideUrlLoading: (_, action) async => _onMacNavigation(action),
+        shouldOverrideUrlLoading: (_, action) async =>
+            _onAppleNavigation(action),
       );
     } else if (Platform.isWindows && _windowsController != null) {
       final controller = _windowsController!;
@@ -395,9 +489,8 @@ class _HtmlAssessmentWebViewState extends State<HtmlAssessmentWebView> {
         valueListenable: controller,
         builder: (_, __, ___) => Webview(controller),
       );
-    } else if ((Platform.isAndroid || Platform.isIOS) &&
-        _mobileController != null) {
-      webView = WebViewWidget(controller: _mobileController!);
+    } else if (Platform.isAndroid && _androidController != null) {
+      webView = WebViewWidget(controller: _androidController!);
     } else {
       webView = const SizedBox.expand();
     }
