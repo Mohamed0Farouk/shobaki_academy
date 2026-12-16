@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shobaki_academy/controller/auth_controller.dart';
 import 'package:shobaki_academy/controller/enrolled_topics_controller.dart';
+import 'package:shobaki_academy/controller/results_controller.dart';
 import 'package:shobaki_academy/extentions.dart';
 import 'package:shobaki_academy/services/api.dart';
 import 'package:shobaki_academy/services/locale_db.dart';
@@ -337,10 +338,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _maybeRefreshSubscriptions(int index) {
-    if (index >= 0 && index < _pages.length && _pages[index] is EnrolledTopicsPage) {
-      try {
-        Get.find<EnrolledTopicsController>().loadenrolledtopics();
-      } catch (_) {}
+    if (index >= 0 && index < _pages.length) {
+      if (_pages[index] is EnrolledTopicsPage) {
+        try {
+          Get.find<EnrolledTopicsController>().loadenrolledtopics();
+        } catch (_) {}
+      } else if (_pages[index] is ResultsPage) {
+        try {
+          Get.find<ResultsController>().loadResults();
+        } catch (_) {}
+      }
     }
   }
 

@@ -36,6 +36,7 @@ class HtmlAssessmentAnswersPage extends StatelessWidget {
                   children: [
                     Text(
                       '$score / $maxScore',
+                      textDirection: TextDirection.ltr,
                       style: Theme.of(context).textTheme.headlineMedium,
                     ),
                     const SizedBox(height: 4),
@@ -79,7 +80,10 @@ class HtmlAssessmentAnswersPage extends StatelessWidget {
                 (question) => Card(
                   child: ListTile(
                     title: Text(_questionTitle(question)),
-                    trailing: Text(_questionGrade(question)),
+                    trailing: Text(
+                      _questionGrade(question),
+                      textDirection: TextDirection.ltr,
+                    ),
                   ),
                 ),
               ),
@@ -91,11 +95,11 @@ class HtmlAssessmentAnswersPage extends StatelessWidget {
   }
 
   Map<String, dynamic> _storedAnswers() {
-    final value = result['answers'];
-    if (value is Map &&
-        value['_format'] == htmlAssessmentFormat &&
-        value['responses'] is Map) {
-      return Map<String, dynamic>.from(value);
+    final stored = HtmlAssessmentSubmission.decodeStoredAnswers(
+      result['answers'],
+    );
+    if (stored != null && stored['responses'] is Map) {
+      return stored;
     }
     return const {};
   }

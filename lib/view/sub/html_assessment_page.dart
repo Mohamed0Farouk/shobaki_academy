@@ -17,6 +17,7 @@ class HtmlAssessmentPage extends StatefulWidget {
     required this.title,
     required this.url,
     required this.isExam,
+    this.initialResult,
   });
 
   final String id;
@@ -24,6 +25,7 @@ class HtmlAssessmentPage extends StatefulWidget {
   final String title;
   final String url;
   final bool isExam;
+  final Map<String, dynamic>? initialResult;
 
   @override
   State<HtmlAssessmentPage> createState() => _HtmlAssessmentPageState();
@@ -50,7 +52,28 @@ class _HtmlAssessmentPageState extends State<HtmlAssessmentPage> {
   @override
   void initState() {
     super.initState();
-    _checkExistingAttempt();
+    if (widget.initialResult != null) {
+      _loadInitialResult(widget.initialResult!);
+    } else {
+      _checkExistingAttempt();
+    }
+  }
+
+  void _loadInitialResult(Map<String, dynamic> result) {
+    try {
+      final submission = HtmlAssessmentSubmission.fromStoredResult(result);
+      _savedReviewPayload = submission.toReviewPayload(
+        durationSeconds: HtmlAssessmentSubmission.storedDurationSeconds(
+          result['answers'],
+        ),
+      );
+    } on FormatException catch (error) {
+      projectLogger.e('Saved assessment result cannot be restored: $error');
+      _errorMessage =
+          'سبق تسليم هذا التقييم، لكن تعذر استعادة الإجابات المحفوظة.';
+      _canRetryAttemptCheck = false;
+    }
+    _isCheckingAttempt = false;
   }
 
   Future<void> _checkExistingAttempt() async {
@@ -79,7 +102,9 @@ class _HtmlAssessmentPageState extends State<HtmlAssessmentPage> {
         try {
           final submission = HtmlAssessmentSubmission.fromStoredResult(result);
           _savedReviewPayload = submission.toReviewPayload(
-            durationSeconds: _storedDurationSeconds(result['answers']),
+            durationSeconds: HtmlAssessmentSubmission.storedDurationSeconds(
+              result['answers'],
+            ),
           );
         } on FormatException catch (error) {
           projectLogger.e('Saved assessment result cannot be restored: $error');
@@ -164,19 +189,6 @@ class _HtmlAssessmentPageState extends State<HtmlAssessmentPage> {
     }
   }
 
-  int _storedDurationSeconds(dynamic answers) {
-    try {
-      final decoded = answers is String ? jsonDecode(answers) : answers;
-      final duration = decoded is Map ? decoded['duration_seconds'] : null;
-      if (duration is num && duration.isFinite && duration >= 0) {
-        return duration.toInt();
-      }
-    } on FormatException catch (error) {
-      projectLogger.w('Stored assessment duration is invalid: $error');
-    }
-    return 0;
-  }
-
   void _startReturnCountdown() {
     _returnTimer?.cancel();
     _returnTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -227,8 +239,15 @@ class _HtmlAssessmentPageState extends State<HtmlAssessmentPage> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Center(
-                  child: Text(
-                    'الدرجة: ${_savedReviewPayload!['grade']}/${_savedReviewPayload!['max_grade']}',
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('الدرجة: '),
+                      Text(
+                        '${_savedReviewPayload!['grade']}/${_savedReviewPayload!['max_grade']}',
+                        textDirection: TextDirection.ltr,
+                      ),
+                    ],
                   ),
                 ),
               ),
