@@ -34,7 +34,12 @@ class VideoPlaybackController extends GetxController
     this.videoUrl, {
     this.maxSessionDurationSeconds = defaultMaxSessionSeconds,
     this.bunnyLibraryId,
+    this.lectureTitle,
+    this.lectureId,
   });
+
+  final String? lectureTitle;
+  final String? lectureId;
 
   /// Raw `topics.library_id` of the topic this video belongs to (a string
   /// column). Only the embed player needs it; normalised through
@@ -966,6 +971,9 @@ class VideoPlaybackController extends GetxController
         'video_total_duration_seconds': _videoDurationSeconds,
         'data': {
           'video_url': videoUrl,
+          if (lectureId?.trim().isNotEmpty ?? false) 'lecture_id': lectureId,
+          if (lectureTitle?.trim().isNotEmpty ?? false)
+            'lecture_title': lectureTitle,
           'view_duration_seconds': 0,
           'viewed': false,
           'video_total_duration_seconds': _videoDurationSeconds,
@@ -1232,6 +1240,10 @@ class VideoPlaybackController extends GetxController
         "video_total_duration_seconds": _videoDurationSeconds,
         "data": {
           "video_url": videoUrl,
+          if (lectureId?.trim().isNotEmpty ?? false)
+            "lecture_id": lectureId,
+          if (lectureTitle?.trim().isNotEmpty ?? false)
+            "lecture_title": lectureTitle,
           "view_duration_seconds": sec,
           "viewed": false,
           "video_total_duration_seconds": _videoDurationSeconds,
@@ -1364,6 +1376,10 @@ class VideoPlaybackController extends GetxController
           "video_total_duration_seconds": _videoDurationSeconds,
           "data": {
             "video_url": videoUrl,
+            if (lectureId?.trim().isNotEmpty ?? false)
+              "lecture_id": lectureId,
+            if (lectureTitle?.trim().isNotEmpty ?? false)
+              "lecture_title": lectureTitle,
             "view_duration_seconds": finalDuration,
             "viewed": false,
             "video_total_duration_seconds": _videoDurationSeconds,

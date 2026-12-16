@@ -9,7 +9,6 @@ import 'package:shobaki_academy/model/exam_model.dart';
 import 'package:shobaki_academy/services/api.dart';
 import 'package:shobaki_academy/services/locale_db.dart';
 import 'package:shobaki_academy/services/statics.dart';
-import 'package:shobaki_academy/view/home.dart';
 import 'package:slide_countdown/slide_countdown.dart';
 import 'package:smooth_page_indicator/smooth_page_indicator.dart';
 
@@ -73,7 +72,7 @@ class _ExamPageState extends State<ExamPage> {
         for (var element in controller.questions!) {
           Get.delete<ExamModelController>(tag: element);
         }
-        Get.offAll(HomePage());
+        Get.back(result: true);
       });
     } else {
       for (var element in controller.questions!) {
@@ -278,13 +277,13 @@ class _ExamPageState extends State<ExamPage> {
                       for (var element in controller.questions!) {
                         Get.delete<ExamModelController>(tag: element);
                       }
-                      Get.offAll(HomePage());
+                      Get.back(result: true);
                     });
                   } else {
                     for (var element in controller.questions!) {
                       Get.delete<ExamModelController>(tag: element);
                     }
-                    Get.offAll(HomePage());
+                    Get.back();
                   }
                 },
               );

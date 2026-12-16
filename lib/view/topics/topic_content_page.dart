@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:shobaki_academy/controller/subscription_controller.dart';
 import 'package:shobaki_academy/model/card_model.dart';
+import 'package:shobaki_academy/model/html_assessment_submission.dart';
 import 'package:shobaki_academy/services/api.dart';
 import 'package:shobaki_academy/services/locale_db.dart';
 import 'package:shobaki_academy/services/statics.dart';
@@ -13,22 +14,42 @@ import 'package:shobaki_academy/utils/image_utils.dart';
 import 'package:shobaki_academy/utils/text_utils.dart';
 import 'package:shobaki_academy/view/auth/login_page.dart';
 import 'package:shobaki_academy/view/enrolled_topics/topic_page.dart';
+import 'package:shobaki_academy/view/results/html_assessment_answers.dart';
+import 'package:shobaki_academy/view/sub/exam_page.dart';
+import 'package:shobaki_academy/view/sub/homework_page.dart';
+import 'package:shobaki_academy/view/sub/html_assessment_page.dart';
 import 'package:shobaki_academy/view/sub/video_player_view.dart';
 
-// ignore: must_be_immutable
-class TopicContentPage extends StatelessWidget {
-  TopicContentPage({
+class TopicContentPage extends StatefulWidget {
+  const TopicContentPage({
     super.key,
     required this.topicId,
     this.isGuest = false,
     this.inReview = false,
   });
+
   final String topicId;
   final bool isGuest;
   final bool inReview;
-  bool isSubscribed = false;
 
+  @override
+  State<TopicContentPage> createState() => _TopicContentPageState();
+}
+
+class _TopicContentPageState extends State<TopicContentPage> {
+  bool isSubscribed = false;
   Map? topicData;
+  Future<Widget>? _topicFuture;
+
+  String get topicId => widget.topicId;
+  bool get isGuest => widget.isGuest;
+  bool get inReview => widget.inReview;
+
+  void _refreshTopic() {
+    setState(() {
+      _topicFuture = _topicDataFetcher(context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +66,7 @@ class TopicContentPage extends StatelessWidget {
         textDirection: TextDirection.rtl,
         child: SafeArea(
           child: FutureBuilder<Widget>(
-            future: _topicDataFetcher(context),
+            future: _topicFuture ??= _topicDataFetcher(context),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.done) {
                 return snapshot.data ?? _errorWidget(context);
@@ -67,6 +88,7 @@ class TopicContentPage extends StatelessWidget {
         'students_subscriptions',
         filters: {"student_id": userData!["id"], 'topic_id': topicId},
       );
+      if (!context.mounted) return const SizedBox.shrink();
 
       isSubscribed = topicSubscription.isNotEmpty;
 
@@ -74,6 +96,7 @@ class TopicContentPage extends StatelessWidget {
         'topics',
         filters: {'hidden': false, 'id': topicId},
       );
+      if (!context.mounted) return const SizedBox.shrink();
 
       if (topics.isEmpty) return _errorWidget(context);
 
@@ -93,6 +116,7 @@ class TopicContentPage extends StatelessWidget {
         return _topicDetails(context, topic, topicSubscription, userData, api);
       }
     } catch (e) {
+      if (!context.mounted) return const SizedBox.shrink();
       return Center(child: Text('خطأ: $e', textAlign: TextAlign.center));
     }
   }
@@ -892,14 +916,150 @@ class TopicContentPage extends StatelessWidget {
     }
 
     for (var lecture in lecturesData) {
-      final videoInfo = (lecture['videos'] as Map).values.first;
-      final videoUrl = videoInfo['url'];
-      final maxViewCount = videoInfo['max_view_count'] ?? 0;
+      final videos = lecture['videos'];
+      final videoInfo = videos is Map && videos.isNotEmpty
+          ? videos.values.first as Map
+          : null;
+      final videoUrl = videoInfo?['url']?.toString();
+      final maxViewCount = videoInfo?['max_view_count'] ?? 0;
+      final userId = userData?['id']?.toString();
 
       final isAccessible =
           isSubscribed ||
-          topicData!['free'] == true ||
-          userData!['email'] == 'appletestaccount#97111111111111@gmail.com';
+          topicData?['free'] == true ||
+          userData?['email'] == 'appletestaccount#97111111111111@gmail.com';
+
+      final prerequisiteExamId = lecture['exam_to_open'];
+
+      final footerActions = <CardFooterAction>[];
+      final homeworkId = lecture['homework_id'];
+      if (homeworkId != null && userId != null) {
+        try {
+          final response = await ApiClient().fetchWithConditions(
+            'homeworks',
+            filters: {'id': homeworkId},
+          );
+          if (response.isNotEmpty) {
+            final homework = Map<String, dynamic>.from(response.first as Map);
+            final solved = await ApiClient().fetchWithConditions(
+              'students_solved_homeworks',
+              filters: {'student_id': userId, 'homework_id': homeworkId},
+            );
+            final solvedResult = solved.isNotEmpty
+                ? Map<String, dynamic>.from(solved.first as Map)
+                : null;
+            final homeworkUrl = homework['homework_file_url']?.toString();
+            late final Widget homeworkPage;
+            if (_isHtmlAssessmentResult(solvedResult) &&
+                homeworkUrl != null &&
+                homeworkUrl.isNotEmpty) {
+              homeworkPage = HtmlAssessmentPage(
+                id: homeworkId.toString(),
+                topicId: topicId,
+                title: homework['title']?.toString() ?? 'الواجب',
+                url: homeworkUrl,
+                isExam: false,
+              );
+            } else if (_isHtmlAssessmentResult(solvedResult)) {
+              homeworkPage = HtmlAssessmentAnswersPage(
+                result: {...solvedResult!, 'homework': homework},
+              );
+            } else if (solvedResult == null &&
+                homeworkUrl != null &&
+                homeworkUrl.isNotEmpty) {
+              homeworkPage = HtmlAssessmentPage(
+                id: homeworkId.toString(),
+                topicId: topicId,
+                title: homework['title']?.toString() ?? 'الواجب',
+                url: homeworkUrl,
+                isExam: false,
+              );
+            } else {
+              homeworkPage = HomeworkPage(
+                topicId: topicId,
+                id: homeworkId.toString(),
+              );
+            }
+            footerActions.add(
+              CardFooterAction(
+                label: 'الواجب',
+                isCompleted: solved.isNotEmpty,
+                resultLabel: solved.isNotEmpty
+                    ? _assessmentGradeLabel(solvedResult!)
+                    : null,
+                navPage: homeworkPage,
+                onReturn: _refreshTopic,
+              ),
+            );
+          }
+        } catch (error, stackTrace) {
+          projectLogger.e(
+            'Could not load lecture homework: $error\n$stackTrace',
+          );
+        }
+      }
+
+      final examId = lecture['exam_id'];
+      if (examId != null && userId != null) {
+        try {
+          final response = await ApiClient().fetchWithConditions(
+            'exams',
+            filters: {'id': examId},
+          );
+          if (response.isNotEmpty) {
+            final exam = Map<String, dynamic>.from(response.first as Map);
+            final solved = await ApiClient().fetchWithConditions(
+              'students_solved_exams',
+              filters: {'student_id': userId, 'exam_id': examId},
+            );
+            final solvedResult = solved.isNotEmpty
+                ? Map<String, dynamic>.from(solved.first as Map)
+                : null;
+            final examUrl = exam['exam_file_url']?.toString();
+            late final Widget examPage;
+            if (_isHtmlAssessmentResult(solvedResult) &&
+                examUrl != null &&
+                examUrl.isNotEmpty) {
+              examPage = HtmlAssessmentPage(
+                id: examId.toString(),
+                topicId: topicId,
+                title: exam['title']?.toString() ?? 'الامتحان',
+                url: examUrl,
+                isExam: true,
+              );
+            } else if (_isHtmlAssessmentResult(solvedResult)) {
+              examPage = HtmlAssessmentAnswersPage(
+                result: {...solvedResult!, 'exam': exam},
+              );
+            } else if (solvedResult == null &&
+                examUrl != null &&
+                examUrl.isNotEmpty) {
+              examPage = HtmlAssessmentPage(
+                id: examId.toString(),
+                topicId: topicId,
+                title: exam['title']?.toString() ?? 'الامتحان',
+                url: examUrl,
+                isExam: true,
+              );
+            } else {
+              examPage = ExamPage(id: examId.toString(), topicId: topicId);
+            }
+            footerActions.add(
+              CardFooterAction(
+                label: 'الامتحان',
+                isCompleted: solved.isNotEmpty,
+                resultLabel: solved.isNotEmpty
+                    ? _assessmentGradeLabel(solvedResult!)
+                    : null,
+                navPage: examPage,
+                onReturn: _refreshTopic,
+              ),
+            );
+          }
+        } catch (error, stackTrace) {
+          projectLogger.e('Could not load lecture exam: $error\n$stackTrace');
+        }
+      }
 
       final cardWidget = CardModel(
         thumbnail: lecture["thumbnail"],
@@ -908,19 +1068,30 @@ class TopicContentPage extends StatelessWidget {
         id: lecture['id'] ?? '',
         type: CardTypes.lecture,
         textDirection: TextDirection.ltr,
-        navLabel: isAccessible ? 'بدء المشاهدة' : null,
+        navLabel: isAccessible && videoUrl != null && videoUrl.isNotEmpty
+            ? 'بدء المشاهدة'
+            : null,
         nav: null,
-        onTap: isAccessible
+        isLocked: !isAccessible,
+        footerActions: footerActions,
+        interactionGuard: prerequisiteExamId == null
+            ? null
+            : () => _checkLecturePrerequisite(prerequisiteExamId, userId),
+        onTap:
+            isAccessible &&
+                ((videoUrl != null && videoUrl.isNotEmpty) ||
+                    prerequisiteExamId != null)
             ? () async {
+                if (videoUrl == null || videoUrl.isEmpty) return;
                 final userViews = await _getUserVideoViewCount(
                   videoUrl,
-                  userData!['id'],
+                  userId!,
                 );
                 final isLimited = await _isVideoViewLimitReached(
                   videoUrl,
                   maxViewCount,
                   userViews,
-                  userData['id'],
+                  userId,
                 );
 
                 if (isLimited) {
@@ -929,7 +1100,9 @@ class TopicContentPage extends StatelessWidget {
                   Get.to(
                     () => VideoPlayerView(
                       videoUrl: videoUrl,
-                      bunnyLibraryId: topicData!['library_id'],
+                      bunnyLibraryId: topicData?['library_id'],
+                      lectureTitle: lecture['title']?.toString(),
+                      lectureId: lecture['id']?.toString(),
                     ),
                     transition: Transition.downToUp,
                     duration: const Duration(milliseconds: 600),
@@ -959,6 +1132,67 @@ class TopicContentPage extends StatelessWidget {
       widgets.add(card);
     }
     return widgets;
+  }
+
+  String _assessmentGradeLabel(Map<String, dynamic> result) {
+    final grade = result['grade'];
+    final maxGrade = result['max_grade'];
+    if (grade == null) return 'تم الحل';
+    return maxGrade == null ? '$grade' : '$grade/$maxGrade';
+  }
+
+  bool _isHtmlAssessmentResult(Map<String, dynamic>? result) {
+    final answers = result?['answers'];
+    return answers is Map && answers['_format'] == htmlAssessmentFormat;
+  }
+
+  Future<bool> _checkLecturePrerequisite(
+    Object prerequisiteExamId,
+    String? userId,
+  ) async {
+    if (userId == null) {
+      _showPrerequisiteDialog();
+      return false;
+    }
+
+    try {
+      final solved = await ApiClient().fetchWithConditions(
+        'students_solved_exams',
+        filters: {'student_id': userId, 'exam_id': prerequisiteExamId},
+      );
+      if (solved.isNotEmpty) return true;
+      _showPrerequisiteDialog();
+      return false;
+    } catch (error, stackTrace) {
+      projectLogger.e(
+        'Could not verify lecture prerequisite: $error\n$stackTrace',
+      );
+      showSnackbar(
+        'تعذر التحقق من الاختبار السابق',
+        'تحقق من اتصالك وحاول مرة أخرى.',
+        backgroundColor: Colors.red,
+        snackPosition: SnackPosition.BOTTOM,
+      );
+      return false;
+    }
+  }
+
+  void _showPrerequisiteDialog() {
+    if (Get.isDialogOpen == true) return;
+    Get.dialog(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('المحاضرة غير متاحة بعد'),
+          content: const Text(
+            'يجب حل الاختبار السابق أولاً لفتح هذه المحاضرة.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Get.back(), child: const Text('حسنًا')),
+          ],
+        ),
+      ),
+    );
   }
 
   void _addCodeToSubscribe(

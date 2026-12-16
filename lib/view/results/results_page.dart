@@ -36,23 +36,13 @@ class ResultsPage extends StatelessWidget {
 
     Widget body;
     if (isPhone) {
-      body = SafeArea(
-        child: SingleChildScrollView(
-          child: content,
-        ),
-      );
+      body = SafeArea(child: SingleChildScrollView(child: content));
     } else {
       body = Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 1000),
           child: Column(
-            children: [
-              Expanded(
-                child: SingleChildScrollView(
-                  child: content,
-                ),
-              ),
-            ],
+            children: [Expanded(child: SingleChildScrollView(child: content))],
           ),
         ),
       );
@@ -91,7 +81,11 @@ class ResultsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildExamSection(BuildContext context, ResultsController controller, Size size) {
+  Widget _buildExamSection(
+    BuildContext context,
+    ResultsController controller,
+    Size size,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
@@ -106,17 +100,20 @@ class ResultsPage extends StatelessWidget {
               }
               final exams = controller.exams;
               if (exams.isEmpty) {
-                return const Center(
-                  child: Text("لا توجد اختبارات"),
-                );
+                return const Center(child: Text("لا توجد اختبارات"));
               }
               return _buildHorizontalList(exams, (item) {
+                final exam = item['exam'] is Map
+                    ? Map<String, dynamic>.from(item['exam'] as Map)
+                    : const <String, dynamic>{};
                 return CardModel(
                   type: CardTypes.exam,
-                  title: item['exam']["title"] ?? "",
+                  title: exam['title']?.toString() ?? 'الاختبار',
                   description: '',
                   thumbnail: item["thumbnail"],
                   id: item['id']?.toString() ?? '',
+                  grade: _asInt(item['grade']),
+                  maxGrade: _asInt(item['max_grade']),
                   onTap: () => controller.onSelectTopic(item),
                 );
               }, size);
@@ -127,7 +124,11 @@ class ResultsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildHomeworkSection(BuildContext context, ResultsController controller, Size size) {
+  Widget _buildHomeworkSection(
+    BuildContext context,
+    ResultsController controller,
+    Size size,
+  ) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
@@ -142,17 +143,20 @@ class ResultsPage extends StatelessWidget {
               }
               final homeworks = controller.homeworks;
               if (homeworks.isEmpty) {
-                return const Center(
-                  child: Text("لا توجد واجبات"),
-                );
+                return const Center(child: Text("لا توجد واجبات"));
               }
               return _buildHorizontalList(homeworks, (item) {
+                final homework = item['homework'] is Map
+                    ? Map<String, dynamic>.from(item['homework'] as Map)
+                    : const <String, dynamic>{};
                 return CardModel(
                   type: CardTypes.homework,
-                  title: item["homework"]['title'] ?? "",
+                  title: homework['title']?.toString() ?? 'الواجب',
                   description: '',
                   thumbnail: item["thumbnail"],
                   id: item['id']?.toString() ?? '',
+                  grade: _asInt(item['grade']),
+                  maxGrade: _asInt(item['max_grade']),
                   onTap: () => controller.onSelectTopic(item),
                 );
               }, size);
@@ -163,7 +167,11 @@ class ResultsPage extends StatelessWidget {
     );
   }
 
-  Widget _buildHorizontalList(List items, Widget Function(dynamic) itemBuilder, Size size) {
+  Widget _buildHorizontalList(
+    List items,
+    Widget Function(dynamic) itemBuilder,
+    Size size,
+  ) {
     return ListView.separated(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.all(8),
@@ -175,10 +183,7 @@ class ResultsPage extends StatelessWidget {
           from: 50,
           delay: Duration(milliseconds: 50 * i),
           duration: const Duration(milliseconds: 500),
-          child: SizedBox(
-            width: size.width * 0.5,
-            child: itemBuilder(item),
-          ),
+          child: SizedBox(width: size.width * 0.5, child: itemBuilder(item)),
         );
       },
     );
@@ -200,5 +205,10 @@ class ResultsPage extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  int? _asInt(dynamic value) {
+    if (value is num) return value.toInt();
+    return int.tryParse(value?.toString() ?? '');
   }
 }

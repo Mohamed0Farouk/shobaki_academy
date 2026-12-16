@@ -27,6 +27,22 @@ enum CardTypes {
   exam,
 }
 
+class CardFooterAction {
+  const CardFooterAction({
+    required this.label,
+    required this.navPage,
+    this.isCompleted = false,
+    this.resultLabel,
+    this.onReturn,
+  });
+
+  final String label;
+  final Widget navPage;
+  final bool isCompleted;
+  final String? resultLabel;
+  final VoidCallback? onReturn;
+}
+
 enum SignupModelTypes { formFields, selectList }
 
 class CardModel extends StatelessWidget {
@@ -39,11 +55,17 @@ class CardModel extends StatelessWidget {
   final String? topicId;
   final String? url;
   final String? subTopicKey;
+  final String? lectureTitle;
+  final String? lectureId;
   final Widget? nav;
   final String? thumbnail;
   final int? questionsNumber;
   final int? examDuration;
   final int? grade;
+  final int? maxGrade;
+  final bool? isLocked;
+  final List<CardFooterAction> footerActions;
+  final Future<bool> Function()? interactionGuard;
 
   /// Raw `topics.library_id` forwarded to [VideoPlayerView] for video cards.
   final Object? bunnyLibraryId;
@@ -61,11 +83,17 @@ class CardModel extends StatelessWidget {
     this.nav,
     this.url,
     this.subTopicKey,
+    this.lectureTitle,
+    this.lectureId,
     this.thumbnail,
     this.topicId,
     this.examDuration,
     this.questionsNumber,
     this.grade,
+    this.maxGrade,
+    this.isLocked,
+    this.footerActions = const [],
+    this.interactionGuard,
     this.bunnyLibraryId,
     this.onTap,
     this.textDirection,
@@ -101,6 +129,9 @@ class CardModel extends StatelessWidget {
           navPage: nav,
           onTap: onTap,
           textDirection: textDirection,
+          isLocked: isLocked,
+          footerActions: footerActions,
+          interactionGuard: interactionGuard,
         );
       case CardTypes.video:
         return _SimpleCard(
@@ -108,7 +139,12 @@ class CardModel extends StatelessWidget {
           thumbnail: thumbnail,
           note: note,
           navlabel: 'بدء المشاهدة',
-          navPage: VideoPlayerView(videoUrl: url!, bunnyLibraryId: bunnyLibraryId),
+          navPage: VideoPlayerView(
+            videoUrl: url!,
+            bunnyLibraryId: bunnyLibraryId,
+            lectureTitle: lectureTitle,
+            lectureId: lectureId,
+          ),
           onTap: onTap,
           textDirection: textDirection,
         );
@@ -125,10 +161,15 @@ class CardModel extends StatelessWidget {
         return _SimpleCard(
           title: title,
           thumbnail: thumbnail,
-          navlabel: 'بدء الواجب',
-          navPage: HomeworkPage(topicId: topicId!, id: id),
+          navlabel: navLabel ?? (onTap == null ? 'بدء الواجب' : 'عرض النتيجة'),
+          navPage:
+              nav ??
+              (topicId == null
+                  ? null
+                  : HomeworkPage(topicId: topicId!, id: id)),
           questionsNumber: questionsNumber,
           grade: grade,
+          maxGrade: maxGrade,
           onTap: onTap,
           textDirection: textDirection,
         );
@@ -136,11 +177,15 @@ class CardModel extends StatelessWidget {
         return _SimpleCard(
           title: title,
           thumbnail: thumbnail,
-          navlabel: 'بدء الامتحان',
-          navPage: ExamPage(id: id, topicId: topicId!),
+          navlabel:
+              navLabel ?? (onTap == null ? 'بدء الامتحان' : 'عرض النتيجة'),
+          navPage:
+              nav ??
+              (topicId == null ? null : ExamPage(id: id, topicId: topicId!)),
           questionsNumber: questionsNumber,
           examDuration: examDuration,
           grade: grade,
+          maxGrade: maxGrade,
           onTap: onTap,
           textDirection: textDirection,
         );
@@ -167,6 +212,10 @@ class _SimpleCard extends StatefulWidget {
   final int? questionsNumber;
   final int? examDuration;
   final int? grade;
+  final int? maxGrade;
+  final bool? isLocked;
+  final List<CardFooterAction> footerActions;
+  final Future<bool> Function()? interactionGuard;
   final VoidCallback? onTap;
   final TextDirection? textDirection;
 
@@ -179,6 +228,10 @@ class _SimpleCard extends StatefulWidget {
     this.questionsNumber,
     this.examDuration,
     this.grade,
+    this.maxGrade,
+    this.isLocked,
+    this.footerActions = const [],
+    this.interactionGuard,
     this.onTap,
     this.textDirection,
   });
@@ -204,9 +257,10 @@ class _SimpleCardState extends State<_SimpleCard>
     _scaleAnimation = Tween<double>(begin: 1.0, end: 1.04).animate(
       CurvedAnimation(parent: _hoverController, curve: Curves.easeOutCubic),
     );
-    _rotationAnimation = Tween<double>(begin: 0.0, end: 8 * math.pi / 180).animate(
-      CurvedAnimation(parent: _hoverController, curve: Curves.easeOutCubic),
-    );
+    _rotationAnimation = Tween<double>(begin: 0.0, end: 8 * math.pi / 180)
+        .animate(
+          CurvedAnimation(parent: _hoverController, curve: Curves.easeOutCubic),
+        );
     _shadowAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _hoverController, curve: Curves.easeOutCubic),
     );
@@ -226,57 +280,66 @@ class _SimpleCardState extends State<_SimpleCard>
     final isTiny = screenWidth < 280;
     final isSmall = screenWidth < 360;
     final radius = ResponsiveUtils.cardRadius(context);
-    final isLocked = widget.navlabel == null;
+    final isLocked = widget.isLocked ?? (widget.navlabel == null);
 
     return Directionality(
       textDirection: widget.textDirection ?? TextDirection.rtl,
       child: MouseRegion(
-        cursor: SystemMouseCursors.click,
+        cursor: isLocked ? SystemMouseCursors.basic : SystemMouseCursors.click,
         onEnter: (_) => _hoverController.forward(),
         onExit: (_) => _hoverController.reverse(),
-          child: GestureDetector(
-            onTap: () {
-              if (widget.onTap != null) {
-                widget.onTap!();
-              } else if (widget.navPage != null) {
-                _navigate(context);
-              }
-            },
-            child: AnimatedBuilder(
-              animation: _hoverController,
-              builder: (context, child) {
-                final showAccent = _shadowAnimation.value > 0.5;
-                final shadow = showAccent
-                    ? AppTheme.cardShadowLifted
-                    : [AppTheme.cardShadow];
-                return Transform(
-                  alignment: Alignment.center,
-                  transform: Matrix4.identity()
-                    ..scale(_scaleAnimation.value)
-                    ..rotateZ(_rotationAnimation.value),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(radius),
-                      border: Border(
-                        top: BorderSide(
-                          color: showAccent ? primary : Colors.transparent,
-                          width: 2,
-                        ),
+        child: GestureDetector(
+          onTap: isLocked
+              ? null
+              : () async {
+                  if (widget.interactionGuard != null &&
+                      !await widget.interactionGuard!.call()) {
+                    return;
+                  }
+                  if (!context.mounted) return;
+                  if (widget.onTap != null) {
+                    widget.onTap!();
+                  } else if (widget.navPage != null) {
+                    _navigate(context);
+                  }
+                },
+          child: AnimatedBuilder(
+            animation: _hoverController,
+            builder: (context, child) {
+              final showAccent = _shadowAnimation.value > 0.5;
+              final shadow = showAccent
+                  ? AppTheme.cardShadowLifted
+                  : [AppTheme.cardShadow];
+              return Transform(
+                alignment: Alignment.center,
+                transform: Matrix4.identity()
+                  ..scale(_scaleAnimation.value)
+                  ..rotateZ(_rotationAnimation.value),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(radius),
+                    border: Border(
+                      top: BorderSide(
+                        color: showAccent ? primary : Colors.transparent,
+                        width: 2,
                       ),
-                      boxShadow: shadow,
                     ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(radius),
-                      child: child,
-                    ),
+                    boxShadow: shadow,
                   ),
-                );
-              },
-              child: Stack(
-                fit: StackFit.loose,
-                children: [
-                  Column(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(radius),
+                    child: child,
+                  ),
+                ),
+              );
+            },
+            child: Stack(
+              fit: StackFit.loose,
+              children: [
+                AbsorbPointer(
+                  absorbing: isLocked,
+                  child: Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -284,14 +347,17 @@ class _SimpleCardState extends State<_SimpleCard>
                       _buildMetadataRow(context, primary, isTiny, isSmall),
                       if (widget.navlabel != null)
                         _buildActionRow(context, primary),
+                      if (widget.footerActions.isNotEmpty)
+                        _buildFooterActions(context, primary),
                     ],
                   ),
-                  if (isLocked) _buildLockedOverlay(context, radius),
-                ],
-              ),
+                ),
+                if (isLocked) _buildLockedOverlay(context, radius),
+              ],
             ),
           ),
         ),
+      ),
     );
   }
 
@@ -340,8 +406,8 @@ class _SimpleCardState extends State<_SimpleCard>
               fontWeight: FontWeight.bold,
               color: Colors.white,
               height: 1.2,
+            ),
           ),
-        ),
         ),
       ],
     );
@@ -381,7 +447,9 @@ class _SimpleCardState extends State<_SimpleCard>
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: Text(
-                    '${widget.grade}',
+                    widget.maxGrade != null
+                        ? '${widget.grade}/${widget.maxGrade}'
+                        : '${widget.grade}',
                     style: TextStyle(
                       fontSize: isTiny ? 9 : (isSmall ? 10 : 11),
                       color: primary,
@@ -419,22 +487,27 @@ class _SimpleCardState extends State<_SimpleCard>
   }
 
   Widget _buildActionRow(BuildContext context, Color primary) {
-    final isLtr = (widget.textDirection ?? TextDirection.rtl) ==
-        TextDirection.ltr;
+    final isLtr =
+        (widget.textDirection ?? TextDirection.rtl) == TextDirection.ltr;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            widget.navlabel!,
-            textAlign: TextAlign.start,
-            style: TextStyle(
-              fontSize: 12,
-              color: primary,
-              fontWeight: FontWeight.w600,
+          Flexible(
+            child: Text(
+              widget.navlabel!,
+              textAlign: TextAlign.start,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: primary,
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
+          const SizedBox(width: 6),
           Icon(
             isLtr
                 ? Icons.arrow_forward_ios_rounded
@@ -443,6 +516,95 @@ class _SimpleCardState extends State<_SimpleCard>
             size: 11,
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildFooterActions(BuildContext context, Color primary) {
+    final buttons = <Widget>[
+      for (var index = 0; index < widget.footerActions.length; index++)
+        _buildFooterActionButton(context, primary, index),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Stack vertically on mobile viewports, on narrow cards where two
+          // side-by-side buttons would crop Arabic labels, or when any action
+          // is completed and includes a score label.
+          final stackVertically =
+              ResponsiveUtils.isPhone(context) ||
+              widget.footerActions.any((action) => action.isCompleted) ||
+              (widget.footerActions.length > 1 && constraints.maxWidth < 210);
+
+          return stackVertically
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var index = 0; index < buttons.length; index++) ...[
+                      if (index > 0) const SizedBox(height: 8),
+                      buttons[index],
+                    ],
+                  ],
+                )
+              : Row(
+                  children: [
+                    for (var index = 0; index < buttons.length; index++) ...[
+                      if (index > 0) const SizedBox(width: 8),
+                      Expanded(child: buttons[index]),
+                    ],
+                  ],
+                );
+        },
+      ),
+    );
+  }
+
+  Widget _buildFooterActionButton(
+    BuildContext context,
+    Color primary,
+    int index,
+  ) {
+    final action = widget.footerActions[index];
+    final label = action.isCompleted
+        ? '${action.label} · ${action.resultLabel ?? 'تم الحل'}'
+        : action.label;
+
+    return OutlinedButton.icon(
+      onPressed: () async {
+        if (widget.interactionGuard != null &&
+            !await widget.interactionGuard!.call()) {
+          return;
+        }
+        if (!context.mounted) return;
+        final didComplete = await _navigate(context, action.navPage);
+        if (didComplete && context.mounted) {
+          action.onReturn?.call();
+        }
+      },
+      icon: Icon(
+        action.isCompleted
+            ? Icons.check_circle_outline
+            : Icons.assignment_outlined,
+        size: 18,
+      ),
+      label: Text(
+        label,
+        // Results are formatted as "score/max". Force LTR so the fraction
+        // keeps its natural order inside the Arabic UI.
+        textDirection: action.isCompleted ? TextDirection.ltr : null,
+        textAlign: action.isCompleted ? TextAlign.center : TextAlign.start,
+        maxLines: action.isCompleted ? 2 : 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: primary,
+        minimumSize: const Size(0, 44),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        visualDensity: VisualDensity.compact,
+        side: BorderSide(color: primary.withValues(alpha: 0.3)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }
@@ -475,30 +637,33 @@ class _SimpleCardState extends State<_SimpleCard>
     );
   }
 
-  Future<void> _navigate(BuildContext context) async {
+  Future<bool> _navigate(BuildContext context, [Widget? destination]) async {
+    final page = destination ?? widget.navPage;
+    if (page == null) return false;
     final userData = _getUserData();
     final isGuestOrReviewer =
         userData != null &&
         (userData['email'] == 'guest@example.com' ||
             userData['email'] == 'appletestaccount#97111111111111@gmail.com');
     if (isGuestOrReviewer) {
-      Get.to(
-        () => widget.navPage!,
+      final result = await Get.to(
+        () => page,
         transition: Transition.fade,
         preventDuplicates: false,
         duration: const Duration(milliseconds: 350),
       );
-      return;
+      return result == true;
     }
     final DeviceGuardController guard = Get.find<DeviceGuardController>();
     final isAllowed = await guard.checkNow();
-    if (isAllowed == false) return;
-    Get.to(
-      () => widget.navPage!,
+    if (isAllowed == false) return false;
+    final result = await Get.to(
+      () => page,
       transition: Transition.leftToRightWithFade,
       preventDuplicates: false,
       duration: const Duration(milliseconds: 450),
     );
+    return result == true;
   }
 
   Map? _getUserData() {

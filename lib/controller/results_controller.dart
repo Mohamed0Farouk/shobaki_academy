@@ -4,7 +4,9 @@ import 'package:get/get.dart';
 import 'package:shobaki_academy/services/api.dart';
 import 'package:shobaki_academy/services/locale_db.dart';
 import 'package:shobaki_academy/services/statics.dart';
+import 'package:shobaki_academy/model/html_assessment_submission.dart';
 import 'package:shobaki_academy/view/results/answers.dart';
+import 'package:shobaki_academy/view/results/html_assessment_answers.dart';
 
 class ResultsController extends GetxController {
   final ApiClient _api = ApiClient();
@@ -125,16 +127,6 @@ class ResultsController extends GetxController {
     try {
       final pattern = '%$query%';
 
-      // title and description filters including user_id
-      final titleFilter = <String, dynamic>{
-        'title': {'operator': 'ilike', 'value': pattern},
-        'student_id': userId,
-      };
-      final descFilter = <String, dynamic>{
-        'description': {'operator': 'ilike', 'value': pattern},
-        'student_id': userId,
-      };
-
       final List<Map<String, dynamic>> fetched = [];
       final seen = <String>{};
 
@@ -142,8 +134,13 @@ class ResultsController extends GetxController {
         String table,
         Map<String, dynamic> filters,
         String source,
+        String select,
       ) async {
-        final resp = await _api.fetchWithConditions(table, filters: filters);
+        final resp = await _api.fetchWithConditions(
+          table,
+          filters: filters,
+          select: select,
+        );
         for (final r in resp) {
           final map = Map<String, dynamic>.from(r as Map);
           final id = map['id']?.toString() ?? UniqueKey().toString();
@@ -157,28 +154,44 @@ class ResultsController extends GetxController {
         }
       }
 
-      // search exams (title + description)
+      final examSelect = '*, exam:exams!inner(title, description)';
       await fetchAndAppend(
         'students_solved_exams',
-        Map.from(titleFilter),
+        {
+          'exam.title': {'operator': 'ilike', 'value': pattern},
+          'student_id': userId,
+        },
         'exam',
+        examSelect,
       );
       await fetchAndAppend(
         'students_solved_exams',
-        Map.from(descFilter),
+        {
+          'exam.description': {'operator': 'ilike', 'value': pattern},
+          'student_id': userId,
+        },
         'exam',
+        examSelect,
       );
 
-      // search homeworks (title + description)
+      final homeworkSelect = '*, homework:homeworks!inner(title, description)';
       await fetchAndAppend(
         'students_solved_homeworks',
-        Map.from(titleFilter),
+        {
+          'homework.title': {'operator': 'ilike', 'value': pattern},
+          'student_id': userId,
+        },
         'homework',
+        homeworkSelect,
       );
       await fetchAndAppend(
         'students_solved_homeworks',
-        Map.from(descFilter),
+        {
+          'homework.description': {'operator': 'ilike', 'value': pattern},
+          'student_id': userId,
+        },
         'homework',
+        homeworkSelect,
       );
 
       results.assignAll(fetched);
@@ -249,11 +262,23 @@ class ResultsController extends GetxController {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     itemBuilder: (_, i) {
                       final item = items[i];
+                      final related = item[item['__source']] is Map
+                          ? Map<String, dynamic>.from(
+                              item[item['__source']] as Map,
+                            )
+                          : const <String, dynamic>{};
+                      final title =
+                          related['title']?.toString() ??
+                          item['title']?.toString() ??
+                          '';
+                      final description =
+                          related['description']?.toString() ??
+                          item['description']?.toString();
                       return ListTile(
-                        title: Text(item['title']?.toString() ?? ''),
-                        subtitle: item['description'] != null
+                        title: Text(title),
+                        subtitle: description != null
                             ? Text(
-                                item['description'].toString(),
+                                description,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                               )
@@ -286,10 +311,16 @@ class ResultsController extends GetxController {
 
   /// Handle topic selection (navigate). Adjust route/name to your app.
   void onSelectTopic(Map<String, dynamic> item) {
-    // Example: navigate to a detail route; change to your real route/widget
-    // Get.toNamed('/topicDetail', arguments: topic);
-    // For now, just print and close sheet if open
-    debugPrint('Selected topic: ${item['id'] ?? item['title']}');
-    Get.to(() => AnswersPage(answers: item['answers'] ?? {}));
+    final answers = item['answers'];
+    if (answers is Map && answers['_format'] == htmlAssessmentFormat) {
+      Get.to(() => HtmlAssessmentAnswersPage(result: item));
+      return;
+    }
+
+    Get.to(
+      () => AnswersPage(
+        answers: Map<String, dynamic>.from(answers is Map ? answers : const {}),
+      ),
+    );
   }
 }
