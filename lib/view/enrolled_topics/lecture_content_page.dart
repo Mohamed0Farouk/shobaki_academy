@@ -4,11 +4,14 @@ import 'package:shobaki_academy/controller/watermark_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:shobaki_academy/model/card_model.dart';
+import 'package:shobaki_academy/model/html_assessment_submission.dart';
 import 'package:shobaki_academy/services/api.dart';
 import 'package:shobaki_academy/services/locale_db.dart';
 import 'package:shobaki_academy/services/statics.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:shobaki_academy/view/results/html_assessment_answers.dart';
+import 'package:shobaki_academy/view/sub/html_assessment_page.dart';
 
 class LectureContentPage extends StatefulWidget {
   const LectureContentPage({
@@ -205,6 +208,11 @@ class _LectureContentPageState extends State<LectureContentPage> {
     return userViewCount >= maxViewCount;
   }
 
+  bool _isHtmlAssessmentResult(Map<String, dynamic>? result) {
+    final answers = result?['answers'];
+    return answers is Map && answers['_format'] == htmlAssessmentFormat;
+  }
+
   Future<List<Widget>> lecDataFetcher(BuildContext context) async {
     final localDb = Get.find<LocalDB>().sharedPref!;
     final userData = jsonDecode(localDb.getString('UserData')!) as Map;
@@ -281,6 +289,8 @@ class _LectureContentPageState extends State<LectureContentPage> {
           // ),
           id: '',
           url: value['url'],
+          lectureTitle: lectureData['title']?.toString(),
+          lectureId: widget.lectureId,
         );
 
         if (isLimited) {
@@ -304,6 +314,8 @@ class _LectureContentPageState extends State<LectureContentPage> {
             description: value['description'],
             id: '',
             url: value['url'],
+            lectureTitle: lectureData['title']?.toString(),
+            lectureId: widget.lectureId,
           ),
         );
       });
@@ -320,6 +332,36 @@ class _LectureContentPageState extends State<LectureContentPage> {
         'students_solved_homeworks',
         filters: {'student_id': userId, 'homework_id': homeworkData['id']},
       );
+      final homeworkResult = solvedHomework.isNotEmpty
+          ? Map<String, dynamic>.from(solvedHomework.first as Map)
+          : null;
+      final homeworkUrl = homeworkData['homework_file_url']?.toString();
+      Widget? homeworkPage;
+      if (_isHtmlAssessmentResult(homeworkResult) &&
+          homeworkUrl != null &&
+          homeworkUrl.isNotEmpty) {
+        homeworkPage = HtmlAssessmentPage(
+          id: homeworkData['id'].toString(),
+          topicId: widget.topicId ?? '',
+          title: homeworkData['title']?.toString() ?? 'الواجب',
+          url: homeworkUrl,
+          isExam: false,
+        );
+      } else if (_isHtmlAssessmentResult(homeworkResult)) {
+        homeworkPage = HtmlAssessmentAnswersPage(
+          result: {...homeworkResult!, 'homework': homeworkData},
+        );
+      } else if (homeworkResult == null &&
+          homeworkUrl != null &&
+          homeworkUrl.isNotEmpty) {
+        homeworkPage = HtmlAssessmentPage(
+          id: homeworkData['id'].toString(),
+          topicId: widget.topicId ?? '',
+          title: homeworkData['title']?.toString() ?? 'الواجب',
+          url: homeworkUrl,
+          isExam: false,
+        );
+      }
 
       addCard(
         content,
@@ -328,9 +370,11 @@ class _LectureContentPageState extends State<LectureContentPage> {
           title: homeworkData['title'],
           description: homeworkData['description'],
           grade: solvedHomework.isNotEmpty ? solvedHomework[0]['grade'] : null,
+          navLabel: solvedHomework.isNotEmpty ? 'عرض الإجابات' : null,
           questionsNumber: homeworkData['questions_number'],
           id: homeworkData['id'],
           topicId: widget.topicId,
+          nav: homeworkPage,
         ),
       );
 
@@ -358,6 +402,8 @@ class _LectureContentPageState extends State<LectureContentPage> {
 
             id: '',
             url: value['url'],
+            lectureTitle: lectureData['title']?.toString(),
+            lectureId: widget.lectureId,
           );
 
           final shouldLock = solvedHomework.isEmpty || isLimited;
@@ -390,6 +436,34 @@ class _LectureContentPageState extends State<LectureContentPage> {
         'students_solved_exams',
         filters: {'student_id': userId, 'exam_id': examData['id']},
       );
+      final examResult = solvedExam.isNotEmpty
+          ? Map<String, dynamic>.from(solvedExam.first as Map)
+          : null;
+      final examUrl = examData['exam_file_url']?.toString();
+      Widget? examPage;
+      if (_isHtmlAssessmentResult(examResult) &&
+          examUrl != null &&
+          examUrl.isNotEmpty) {
+        examPage = HtmlAssessmentPage(
+          id: examData['id'].toString(),
+          topicId: widget.topicId ?? '',
+          title: examData['title']?.toString() ?? 'الامتحان',
+          url: examUrl,
+          isExam: true,
+        );
+      } else if (_isHtmlAssessmentResult(examResult)) {
+        examPage = HtmlAssessmentAnswersPage(
+          result: {...examResult!, 'exam': examData},
+        );
+      } else if (examResult == null && examUrl != null && examUrl.isNotEmpty) {
+        examPage = HtmlAssessmentPage(
+          id: examData['id'].toString(),
+          topicId: widget.topicId ?? '',
+          title: examData['title']?.toString() ?? 'الامتحان',
+          url: examUrl,
+          isExam: true,
+        );
+      }
 
       addCard(
         content,
@@ -398,10 +472,12 @@ class _LectureContentPageState extends State<LectureContentPage> {
           title: examData['title'],
           examDuration: examData['timer'],
           grade: solvedExam.isNotEmpty ? solvedExam[0]['grade'] : null,
+          navLabel: solvedExam.isNotEmpty ? 'عرض الإجابات' : null,
           description: examData['description'],
           questionsNumber: examData['questions_number'],
           id: examData['id'],
           topicId: widget.topicId,
+          nav: examPage,
         ),
       );
 

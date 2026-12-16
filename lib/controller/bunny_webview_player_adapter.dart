@@ -1,18 +1,24 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode, jsonEncode;
-import 'dart:io' show Directory, Platform;
+import 'dart:io' show Platform;
 
-import 'package:flutter/services.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:flutter/material.dart' show Color;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:webview_flutter/webview_flutter.dart'
     hide WebResourceError, WebResourceRequest, WebResourceErrorType;
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 import 'package:zikzak_inappwebview/zikzak_inappwebview.dart'
-    show InAppWebViewController, NavigationAction, NavigationActionPolicy,
-        URLRequest, WebResourceError, WebResourceErrorType,
-        WebResourceRequest, WebUri;
+    show
+        InAppWebViewController,
+        NavigationAction,
+        NavigationActionPolicy,
+        URLRequest,
+        WebResourceError,
+        WebResourceErrorType,
+        WebResourceRequest,
+        WebUri;
 
 import 'package:shobaki_academy/controller/bunny_embed.dart';
 import 'package:shobaki_academy/controller/bunny_player_tuning.dart';
@@ -20,6 +26,7 @@ import 'package:shobaki_academy/controller/player_adapter.dart';
 import 'package:shobaki_academy/services/diagnostic_log.dart';
 import 'package:shobaki_academy/services/statics.dart';
 import 'package:shobaki_academy/services/value_deduplicator.dart';
+import 'package:shobaki_academy/services/webview2_environment.dart';
 
 /// Name of the JavaScript channel the page uses to reach the app.
 ///
@@ -159,45 +166,6 @@ bool? asScriptBool(dynamic raw) {
     if (normalized == 'false' || normalized == '0') return false;
   }
   return null;
-}
-
-/// Whether the shared WebView2 environment has already been pointed at a
-/// writable user-data folder.
-///
-/// The environment is shared by every controller in the process, so this is
-/// configured once rather than per adapter. Windows-only: the official
-/// plugin on Android/iOS/macOS has no equivalent.
-bool _environmentConfigured = false;
-
-/// Points WebView2 at a user-data folder the app can actually write to.
-///
-/// Its default location sits next to the executable, which is read-only for
-/// an install under Program Files (MSIX or otherwise), and a browser engine
-/// that cannot write its profile fails in ways that look like network errors.
-///
-/// Safe to call concurrently with a previous adapter still tearing down: a
-/// [PlatformException] here only means another controller is alive, which
-/// means the environment was already configured by that instance.
-Future<void> _configureWebViewEnvironment() async {
-  if (_environmentConfigured) return;
-  try {
-    final support = await getApplicationSupportDirectory();
-    final userData = Directory(
-      '${support.path}${Platform.pathSeparator}WebView2',
-    );
-    if (!await userData.exists()) {
-      await userData.create(recursive: true);
-    }
-    await WebviewController.initializeEnvironment(userDataPath: userData.path);
-    _environmentConfigured = true;
-  } on PlatformException catch (e) {
-    _environmentConfigured = true;
-    projectLogger.w('WebView2 environment already configured: ${e.message}');
-  } catch (e, s) {
-    // Left unconfigured so the next adapter retries; the engine falls back to
-    // its default folder in the meantime.
-    projectLogger.e('WebView2 environment setup failed: $e\n$s');
-  }
 }
 
 /// [IPlayerAdapter] backed by the Bunny Stream embed player running inside an
@@ -625,7 +593,7 @@ class BunnyWebviewPlayerAdapter implements IPlayerAdapter {
   /// per-document script injection the fork provides.
   Future<void> _ensureWiredWindows() async {
     final win = _win!;
-    await _configureWebViewEnvironment();
+    await ensureWebview2Environment();
     if (!win.value.isInitialized) {
       await win.initialize();
     }

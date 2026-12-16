@@ -22,6 +22,8 @@ import 'package:window_manager/window_manager.dart';
 
 class VideoPlayerView extends StatefulWidget {
   final String videoUrl;
+  final String? lectureTitle;
+  final String? lectureId;
   final int maxSessionDurationSeconds;
 
   /// Raw `topics.library_id` of the owning topic; only the Windows embed
@@ -31,6 +33,8 @@ class VideoPlayerView extends StatefulWidget {
   const VideoPlayerView({
     super.key,
     required this.videoUrl,
+    this.lectureTitle,
+    this.lectureId,
     this.bunnyLibraryId,
     this.maxSessionDurationSeconds = VideoPlaybackController.defaultMaxSessionSeconds,
   });
@@ -159,6 +163,8 @@ class _VideoPlayerViewState extends State<VideoPlayerView> {
       widget.videoUrl,
       maxSessionDurationSeconds: widget.maxSessionDurationSeconds,
       bunnyLibraryId: widget.bunnyLibraryId,
+      lectureTitle: widget.lectureTitle,
+      lectureId: widget.lectureId,
     ));
 
     _qualityWorker = ever(ctrl.currentQualityIndex, (_) {

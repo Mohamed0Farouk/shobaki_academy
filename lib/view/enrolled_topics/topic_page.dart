@@ -271,6 +271,8 @@ class _TopicPageState extends State<TopicPage> {
                   () => VideoPlayerView(
                     videoUrl: videoUrl,
                     bunnyLibraryId: libraryId,
+                    lectureTitle: sortedData[i]['title']?.toString(),
+                    lectureId: sortedData[i]['id']?.toString(),
                   ),
                 );
               },
