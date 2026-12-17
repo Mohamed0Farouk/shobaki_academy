@@ -43,7 +43,7 @@ void main() async {
   // DANGER!! Disables certificate validation app-wide.
   HttpOverrides.global = MyHttpOverrides();
 
-  if (Platform.isAndroid || Platform.isIOS || Platform.isLinux) {
+  if (Platform.isAndroid || Platform.isLinux) {
     try {
       MediaKit.ensureInitialized();
     } catch (e, s) {

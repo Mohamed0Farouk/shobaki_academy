@@ -168,7 +168,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView> {
     ));
 
     _qualityWorker = ever(ctrl.currentQualityIndex, (_) {
-      if (Platform.isMacOS || Platform.isWindows) {
+      if (Platform.isMacOS || Platform.isWindows || Platform.isIOS) {
         _initChewie(autoPlay: ctrl.lastPlayIntent.value);
       }
     });
@@ -388,7 +388,7 @@ class _VideoPlayerViewState extends State<VideoPlayerView> {
                         )
                       : (ctrl.player is BunnyWebviewPlayerAdapter
                             ? _buildBunnyWebviewPlayer()
-                            : (Platform.isMacOS || Platform.isWindows)
+                            : (ctrl.player is VideoPlayerAdapter)
                                   ? _buildChewiePlayer()
                                   : _buildMediaKitPlayer()),
                 ),

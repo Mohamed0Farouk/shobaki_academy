@@ -335,7 +335,7 @@ class VideoPlaybackController extends GetxController
         bunnyLibraryId: parseBunnyLibraryId(bunnyLibraryId)!,
       );
     }
-    if (Platform.isMacOS) {
+    if (Platform.isMacOS || Platform.isIOS) {
       // Same fail-fast contract as Windows: a stream that never reports an
       // initialize error would strand the load watchdog otherwise.
       return VideoPlayerAdapter(initializeTimeout: const Duration(seconds: 15));
