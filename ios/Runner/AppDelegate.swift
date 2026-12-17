@@ -2,43 +2,48 @@ import Flutter
 import UIKit
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private var securityChannel: FlutterMethodChannel?
+
+  private static var isScreenCaptured: Bool {
+    if let windowScene = UIApplication.shared.connectedScenes
+      .compactMap({ $0 as? UIWindowScene })
+      .first(where: {
+        $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive
+      })
+    {
+      return windowScene.screen.isCaptured
+    }
+    return UIScreen.main.isCaptured
+  }
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    GeneratedPluginRegistrant.register(with: self)
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
 
-    let controller = window?.rootViewController as! FlutterViewController
+  func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
+    GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+
     let channel = FlutterMethodChannel(
       name: "shobaki/security",
-      binaryMessenger: controller.binaryMessenger)
+      binaryMessenger: engineBridge.applicationRegistrar.messenger())
+    securityChannel = channel
 
     channel.setMethodCallHandler { call, result in
+      let captured = Self.isScreenCaptured
       switch call.method {
       case "isRecordingDetected":
-        if #available(iOS 11.0, *) {
-          result(UIScreen.main.isCaptured)
-        } else {
-          result(false)
-        }
+        result(captured)
       case "getDetectedApp":
-        if #available(iOS 11.0, *), UIScreen.main.isCaptured {
-          result("iOS Screen Recording")
-        } else {
-          result("")
-        }
+        result(captured ? "iOS Screen Recording" : "")
       case "getDetectedApps":
-        if #available(iOS 11.0, *), UIScreen.main.isCaptured {
-          result(["iOS Screen Recording"])
-        } else {
-          result([])
-        }
+        result(captured ? ["iOS Screen Recording"] : [])
       default:
         result(FlutterMethodNotImplemented)
       }
     }
-
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }

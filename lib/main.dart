@@ -44,7 +44,11 @@ void main() async {
   HttpOverrides.global = MyHttpOverrides();
 
   if (Platform.isAndroid || Platform.isIOS || Platform.isLinux) {
-    MediaKit.ensureInitialized();
+    try {
+      MediaKit.ensureInitialized();
+    } catch (e, s) {
+      debugPrint('MediaKit.ensureInitialized failed: $e\n$s');
+    }
   }
   if (Platform.isWindows) {
     // FVP is the video_player backend on Windows (libmdk/FFmpeg). Register
@@ -73,12 +77,24 @@ void main() async {
   }
 
   // Android secure flag
-  FlutterWindowManagerPlus.addFlags(FlutterWindowManagerPlus.FLAG_SECURE);
+  if (Platform.isAndroid) {
+    try {
+      await FlutterWindowManagerPlus.addFlags(
+        FlutterWindowManagerPlus.FLAG_SECURE,
+      );
+    } catch (e, s) {
+      debugPrint('FlutterWindowManagerPlus.addFlags failed: $e\n$s');
+    }
+  }
 
   final noScreenshot = NoScreenshot.instance;
 
   // Enable screenshot prevention
-  await noScreenshot.screenshotOff();
+  try {
+    await noScreenshot.screenshotOff();
+  } catch (e, s) {
+    debugPrint('NoScreenshot.screenshotOff failed: $e\n$s');
+  }
 
   // await SentryFlutter.init((options) {
   //   options.dsn =
